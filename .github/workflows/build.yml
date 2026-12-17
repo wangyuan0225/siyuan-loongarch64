@@ -1,0 +1,71 @@
+name: Build SiYuan LoongArch64 (ABI1.0)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '思源版本号（如 3.9.0，不带 v）'
+        required: true
+        default: '3.9.0'
+  schedule:
+    # 每 12 小时检查一次上游最新 release，没有对应构建就自动编译
+    - cron: '0 */12 * * *'
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      should_build: ${{ steps.resolve.outputs.should_build }}
+    steps:
+      - name: Resolve version
+        id: resolve
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            V="${{ github.event.inputs.version }}"
+          else
+            V="$(curl -fsSL https://api.github.com/repos/siyuan-note/siyuan/releases/latest | jq -r .tag_name)"
+          fi
+          V="${V#v}"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "v$V" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: prepare
+    if: needs.prepare.outputs.should_build == 'true'
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build package
+        run: bash scripts/build-siyuan-loongarch64.sh "$VERSION"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: siyuan-${{ env.VERSION }}-linux-loongarch64
+          path: dist/*
+
+      - name: Create release and upload
+        run: |
+          set -euo pipefail
+          TAG="v$VERSION"
+          if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" \
+              --title "$TAG" \
+              --notes "SiYuan $TAG for LoongArch64 (old world ABI1.0)" \
+              --latest
+          fi
+          gh release upload "$TAG" dist/* -R "$GITHUB_REPOSITORY" --clobber
