@@ -88,7 +88,11 @@ log "编译内核"
 go build -tags "fts5 sqlcipher" \
     -ldflags "-s -w -X github.com/siyuan-note/siyuan/kernel/util.Mode=prod" \
     -o "$WORK/SiYuan-Kernel" .
-"$WORK/SiYuan-Kernel" --version | head -1
+if [ "$(uname -m)" = "loongarch64" ]; then
+    "$WORK/SiYuan-Kernel" --version | head -1
+else
+    file "$WORK/SiYuan-Kernel" | cut -c1-160
+fi
 
 # ---------- 5. 官方 x86_64 AppImage 取前端/应用资源 ----------
 cd "$WORK"
