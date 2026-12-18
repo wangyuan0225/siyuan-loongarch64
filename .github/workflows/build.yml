@@ -30,7 +30,8 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             V="${{ github.event.inputs.version }}"
           else
-            V="$(curl -fsSL https://api.github.com/repos/siyuan-note/siyuan/releases/latest | jq -r .tag_name)"
+            # 用带 token 的 gh api，避免共享 runner IP 访问匿名 API 被限流（curl 22）
+            V="$(gh api repos/siyuan-note/siyuan/releases/latest --jq .tag_name)"
           fi
           V="${V#v}"
           echo "version=$V" >> "$GITHUB_OUTPUT"
