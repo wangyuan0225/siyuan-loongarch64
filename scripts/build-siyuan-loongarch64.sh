@@ -88,6 +88,7 @@ log "编译内核"
 go build -tags "fts5 sqlcipher" \
     -ldflags "-s -w -X github.com/siyuan-note/siyuan/kernel/util.Mode=prod" \
     -o "$WORK/SiYuan-Kernel" .
+# 内核是 loongarch64 二进制，在 x86_64 runner 上不能直接执行，本机运行时才自检
 if [ "$(uname -m)" = "loongarch64" ]; then
     "$WORK/SiYuan-Kernel" --version | head -1
 else
@@ -126,9 +127,14 @@ log "组装 $PKG_DIR"
 rm -rf "$WORK/out" && mkdir -p "$PKG_DIR/resources"
 cp -a "$WORK/electron/." "$PKG_DIR/"
 
+# beta/alpha 的官方包里可能缺少 changelogs 等非核心目录，存在才复制，缺失的建空目录
 for r in app appearance changelogs guide stage; do
-    [ -d "$WORK/x86/squashfs-root/resources/$r" ] || { echo "缺少资源 $r" >&2; exit 1; }
-    cp -a "$WORK/x86/squashfs-root/resources/$r" "$PKG_DIR/resources/"
+    if [ -d "$WORK/x86/squashfs-root/resources/$r" ]; then
+        cp -a "$WORK/x86/squashfs-root/resources/$r" "$PKG_DIR/resources/"
+    else
+        log "官方包没有 resources/$r，跳过"
+        mkdir -p "$PKG_DIR/resources/$r"
+    fi
 done
 mkdir -p "$PKG_DIR/resources/kernel"
 cp "$WORK/SiYuan-Kernel" "$PKG_DIR/resources/kernel/SiYuan-Kernel"
